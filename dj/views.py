@@ -204,7 +204,7 @@ def api_login(request):
         if not row:
             return _error("Nieprawidłowy e-mail lub hasło.", status=401)
 
-        user_id, _db_email, stored_password, role = row
+        user_id, _db_email, stored_password, role, is_active = row\n        if not is_active:\n            return _error("Konto jest zablokowane.", status=403)
         stored_password = str(stored_password or "")
         password_is_valid = check_password(password, stored_password)
 

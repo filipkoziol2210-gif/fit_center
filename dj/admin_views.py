@@ -15,6 +15,9 @@ def require_admin(view_func):
         if user_id is None:
             return _error("Brak autoryzacji.", status=401)
         try:
+            # Schema administracyjna musi zostać przygotowana przed sprawdzeniem
+            # is_active, bo starsze bazy mogą jeszcze nie mieć tej kolumny.
+            _ensure_admin_schema()
             with connection.cursor() as cursor:
                 cursor.execute("SELECT role, COALESCE(is_active, TRUE) FROM users WHERE id = %s LIMIT 1", [user_id])
                 row = cursor.fetchone()

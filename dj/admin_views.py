@@ -107,16 +107,9 @@ def api_admin_dashboard(request):
                 LIMIT 8
             """)
             popular_exercises = [{"name": row[0], "uses": row[1]} for row in cursor.fetchall()]
-            cursor.execute("""
-                SELECT action, entity, details, created_at
-                FROM admin_activity_logs
-                ORDER BY created_at DESC
-                LIMIT 12
-            """)
-            logs = [
-                {"action": row[0], "entity": row[1], "details": row[2] or "", "created_at": row[3].isoformat()}
-                for row in cursor.fetchall()
-            ]
+            # Dashboard nie pokazuje historycznych logów po każdym wejściu.
+            # Logi pozostają dostępne osobno w zakładce logów administratora.
+            logs = []
         return JsonResponse({
             "stats": {
                 "users": users, "active_users": active_users, "admins": admins,

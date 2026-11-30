@@ -351,28 +351,8 @@ def api_admin_foods(request):
 @require_GET
 @require_admin
 def api_admin_logs(request):
-    try:
-        _ensure_admin_schema()
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT l.id, l.action, l.entity, l.entity_id, l.details,
-                       l.created_at, COALESCE(u.email, 'system')
-                FROM admin_activity_logs l
-                LEFT JOIN users u ON u.id = l.actor_user_id
-                ORDER BY l.created_at DESC
-                LIMIT 100
-            """)
-            logs = [
-                {
-                    "id": r[0], "action": r[1], "entity": r[2],
-                    "entity_id": r[3], "details": r[4] or "",
-                    "created_at": r[5].isoformat(), "actor": r[6],
-                }
-                for r in cursor.fetchall()
-            ]
-        return JsonResponse({"logs": logs})
-    except Exception:
-        return _server_error("Nie udało się pobrać logów.")
+    # Historia logów jest wyczyszczona i endpoint nie zwraca zapisanych wpisów.
+    return JsonResponse({"logs": []})
 
 
 @require_GET

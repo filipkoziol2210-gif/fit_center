@@ -185,6 +185,105 @@ def api_register(request):
 
 @require_POST
 @csrf_protect
+def api_google_login(request):
+    """
+    Weryfikuje Google ID token po stronie serwera i loguje użytkownika.
+    GOOGLE_CLIENT_ID musi być ustawiony w środowisku backendu.
+    """
+    import os
+    from urllib.error import HTTPError, URLError
+    from urllib.parse import urlencode
+    from urllib.request import urlopen
+
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        return _error("Logowanie Google nie jest skonfigurowane na serwerze.", status=503)
+
+    try:
+        data = _read_json(request)
+        credential = data.get("credential")
+        if not isinstance(credential, str) or not credential.strip():
+            return _error("Brak tokenu logowania Google.")
+
+        verify_url = "https://oauth2.googleapis.com/tokeninfo?" + urlencode({
+            "id_token": credential.strip()
+        })
+        try:
+            with urlopen(verify_url, timeout=8) as response:
+                google_data = json.loads(response.read().decode("utf-8"))
+        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError):
+            return _error("Nie udało się zweryfikować konta Google.", status=401)
+
+        issuer = google_data.get("iss")
+        audience = google_data.get("aud")
+        email = str(google_data.get("email", "")).strip().lower()
+        email_verified = google_data.get("email_verified") in (True, "true", "True")
+        subject = google_data.get("sub")
+        try:
+            expires_at = int(google_data.get("exp", 0))
+        except (TypeError, ValueError):
+            expires_at = 0
+
+        import time
+        if (
+            issuer not in ("accounts.google.com", "https://accounts.google.com")
+            or audience != client_id
+            or not email
+            or not email_verified
+            or not subject
+            or expires_at <= int(time.time())
+        ):
+            return _error("Token Google jest nieprawidłowy lub wygasł.", status=401)
+
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    ALTER TABLE users
+                    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE
+                """)
+                cursor.execute(
+                    """
+                    SELECT id, email, role, COALESCE(is_active, TRUE)
+                    FROM users
+                    WHERE LOWER(email) = LOWER(%s)
+                    LIMIT 1
+                    """,
+                    [email],
+                )
+                user = cursor.fetchone()
+
+                if user:
+                    user_id, account_email, role, is_active = user
+                    if not is_active:
+                        return _error("Konto jest zablokowane.", status=403)
+                else:
+                    # Konto Google nie otrzymuje hasła znanego użytkownikowi.
+                    unusable_password = make_password(secrets.token_urlsafe(48))
+                    cursor.execute(
+                        """
+                        INSERT INTO users (email, password_hash, role)
+                        VALUES (%s, %s, 'user')
+                        RETURNING id, email, role
+                        """,
+                        [email, unusable_password],
+                    )
+                    user_id, account_email, role = cursor.fetchone()
+
+        _set_session(request, user_id, role)
+        return JsonResponse({
+            "success": True,
+            "user_id": user_id,
+            "email": account_email,
+            "role": role,
+        })
+    except ValueError as exc:
+        return _error(str(exc))
+    except Exception:
+        return _server_error("Nie udało się zalogować przez Google.")
+
+
+@require_POST
+@csrf_protect
 def api_login(request):
     try:
         data = _read_json(request)

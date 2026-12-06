@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/users/", views.api_users, name="api_users"),
     path("api/register/", views.api_register, name="api_register"),
     path("api/login/", views.api_login, name="api_login"),
+    path("api/google-login/", views.api_google_login, name="api_google_login"),
     path("api/logout/", views.api_logout, name="api_logout"),
     path("api/profile/", views.api_profile, name="api_profile"),
     path("api/body-measurements/", views.api_body_measurements, name="api_body_measurements"),
